@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Environments
+.venv/
+env/
+venv/
+
+# Tensorflow cache
+*.pyd
+*.dll
+*.so
+
+# Audio or large datasets
+*.wav
+*.mp3
+*.m4a
+training_data/
+
+# Models
+*.h5
+*.keras
+*.onnx
+
+# IDE junk
+.vscode/
+.idea/

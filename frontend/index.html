@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speech Emotion Recognition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    :root { --violet: #a855f7; --bg: #0b0b12; }
+    body {
+      background: radial-gradient(1200px 800px at 50% -200px,
+        rgba(168,85,247,0.18), transparent),
+        #0b0b12;
+      color: #e5e1ff;
+    }
+    .neon { text-shadow: 0 0 10px rgba(168,85,247,.6),
+                     0 0 20px rgba(168,85,247,.35); }
+    .tab { transition: .2s; }
+    .tab-active { background: rgba(255,255,255,.06); }
+    .glow { box-shadow: 0 10px 60px rgba(168,85,247,.25); }
+
+    /* Spinner */
+    .loader {
+      width: 45px;
+      height: 45px;
+      border: 4px solid rgba(255,255,255,0.25);
+      border-top-color: #a855f7;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+
+<body class="min-h-screen">
+
+  <main class="max-w-5xl mx-auto px-6">
+
+    <h1 class="neon text-center font-extrabold text-transparent bg-clip-text
+      bg-gradient-to-b from-purple-300 to-purple-500 leading-none mt-10"
+      style="font-size: clamp(38px, 8vw, 84px);">
+      Speech Emotion<br/>Recognition
+    </h1>
+
+    <p class="text-center mt-6 text-lg text-white/80 max-w-3xl mx-auto">
+      Upload or record your voice. AI will detect your emotion and recommend music & movies.
+    </p>
+
+    <div class="mx-auto w-full sm:w-[520px] bg-white/5 rounded-2xl
+      border border-white/10 p-1 flex glow mt-10">
+      <button id="tab-analyze" class="tab flex-1 py-3 rounded-xl tab-active">Analyze Audio</button>
+      <button id="tab-dataset" class="tab flex-1 py-3 rounded-xl">Training Dataset</button>
+    </div>
+
+    <!-- ANALYZE PANEL -->
+    <section id="panel-analyze" class="mt-8">
+      <div class="bg-white/5 rounded-2xl border border-white/10 p-6 glow">
+
+        <h2 class="text-2xl font-semibold mb-4">Record or Upload Audio</h2>
+
+        <div class="flex flex-wrap gap-4">
+          <!-- RECORD BUTTON -->
+          <button id="btn-record"
+                  class="flex items-center gap-2 px-6 py-3 rounded-xl
+                  bg-purple-600 hover:bg-purple-500 transition shadow-md">
+            🎙️ <span id="rec-label">Start Recording</span>
+          </button>
+
+          <!-- FILE UPLOAD -->
+          <label>
+            <input id="file-input" type="file" accept="audio/*" class="hidden">
+            <span class="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20
+              border border-white/10 cursor-pointer">
+              ⬆️ Upload File
+            </span>
+          </label>
+
+          <!-- ANALYZE BUTTON -->
+          <button id="btn-analyze"
+                  class="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20
+                  border border-white/10">
+            Analyze
+          </button>
+        </div>
+
+        <div class="text-sm text-white/60 mt-3">
+          Supported: wav, mp3, m4a, webm. Tip: 2–4 seconds is enough.
+        </div>
+
+        <!-- AUDIO PLAYER -->
+        <div id="audio-preview" class="mt-6 hidden">
+          <audio id="player" controls class="w-full"></audio>
+        </div>
+
+        <!-- RESULT BOX -->
+        <div id="result" class="mt-8 hidden">
+          <h3 class="text-xl mb-2">Prediction</h3>
+          <div id="top-emotion" class="text-3xl font-bold"></div>
+          <div id="probs"
+               class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4"></div>
+
+          <!-- 🎵 Music & 🎬 Movie Recommendations -->
+          <div id="recommend-box" class="mt-8 hidden">
+            <h3 class="text-xl font-semibold mb-2">Recommended For You</h3>
+
+            <div class="bg-white/10 p-4 rounded-xl mb-4">
+              <h4 class="font-bold text-purple-300 mb-2">🎵 Songs</h4>
+              <ul id="song-list" class="list-disc pl-5 text-white/90"></ul>
+            </div>
+
+            <div class="bg-white/10 p-4 rounded-xl">
+              <h4 class="font-bold text-purple-300 mb-2">🎬 Movies</h4>
+              <ul id="movie-list" class="list-disc pl-5 text-white/90"></ul>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- DATASET PANEL -->
+    <section id="panel-dataset" class="mt-8 hidden">
+      <div class="bg-white/5 rounded-2xl border border-white/10 p-6 glow">
+        <h2 class="text-2xl font-semibold mb-3">Training Dataset</h2>
+        <p class="text-white/80">Trained on the <b>RAVDESS Emotional Speech</b> dataset.</p>
+      </div>
+    </section>
+
+  </main>
+
+<script>
+
+  const API_BASE = "http://127.0.0.1:8000";
+
+  // -------------------- TABS --------------------
+  const tabAnalyze = document.getElementById("tab-analyze");
+  const tabDataset = document.getElementById("tab-dataset");
+  const panelAnalyze = document.getElementById("panel-analyze");
+  const panelDataset = document.getElementById("panel-dataset");
+
+  function setTab(which) {
+    const active = which === "analyze";
+    tabAnalyze.classList.toggle("tab-active", active);
+    tabDataset.classList.toggle("tab-active", !active);
+    panelAnalyze.classList.toggle("hidden", !active);
+    panelDataset.classList.toggle("hidden", active);
+  }
+
+  tabAnalyze.onclick = () => setTab("analyze");
+  tabDataset.onclick = () => setTab("dataset");
+
+  // -------------------- AUDIO HANDLING --------------------
+  let mediaRecorder, chunks = [], blob;
+
+  const btnRecord = document.getElementById("btn-record");
+  const recLabel = document.getElementById("rec-label");
+  const fileInput = document.getElementById("file-input");
+  const btnAnalyze = document.getElementById("btn-analyze");
+  const audioPreview = document.getElementById("audio-preview");
+  const player = document.getElementById("player");
+  const resultBox = document.getElementById("result");
+  const topBox = document.getElementById("top-emotion");
+  const probsBox = document.getElementById("probs");
+  const recBox = document.getElementById("recommend-box");
+  const songList = document.getElementById("song-list");
+  const movieList = document.getElementById("movie-list");
+
+  btnRecord.onclick = async () => {
+    if (!mediaRecorder || mediaRecorder.state === "inactive") {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        chunks = [];
+
+        mediaRecorder.ondataavailable = e => chunks.push(e.data);
+        mediaRecorder.onstop = () => {
+          blob = new Blob(chunks, { type: "audio/webm" });
+          player.src = URL.createObjectURL(blob);
+          audioPreview.classList.remove("hidden");
+        };
+
+        mediaRecorder.start();
+        recLabel.textContent = "Stop Recording";
+
+      } catch (e) {
+        alert("Microphone access denied.");
+      }
+    } else {
+      mediaRecorder.stop();
+      recLabel.textContent = "Start Recording";
+    }
+  };
+
+  // File Upload
+  fileInput.onchange = () => {
+    blob = fileInput.files[0];
+    player.src = URL.createObjectURL(blob);
+    audioPreview.classList.remove("hidden");
+  };
+
+  // -------------------- LOADING UI --------------------
+  function showLoading() {
+    resultBox.classList.remove("hidden");
+    recBox.classList.add("hidden");
+
+    topBox.innerHTML = `
+      <div class="flex flex-col items-center py-6 animate-pulse">
+        <div class="loader mb-4"></div>
+        <p class="text-lg text-purple-300">Analyzing audio…</p>
+      </div>
+    `;
+    probsBox.innerHTML = "";
+    btnAnalyze.disabled = true;
+    btnAnalyze.classList.add("opacity-50", "cursor-not-allowed");
+  }
+
+  function hideLoading() {
+    btnAnalyze.disabled = false;
+    btnAnalyze.classList.remove("opacity-50", "cursor-not-allowed");
+  }
+
+  // -------------------- RECOMMENDATION DATA --------------------
+  const recommendations = {
+    Happy: {
+      songs: ["Happy – Pharrell Williams", "On Top of the World – Imagine Dragons", "Good Life – OneRepublic"],
+      movies: ["The Pursuit of Happyness", "Inside Out", "La La Land"]
+    },
+    Sad: {
+      songs: ["Someone Like You – Adele", "Fix You – Coldplay", "Let Her Go – Passenger"],
+      movies: ["The Fault in Our Stars", "A Silent Voice", "Manchester By The Sea"]
+    },
+    Angry: {
+      songs: ["Radioactive – Imagine Dragons", "Killing in the Name – RATM", "Numb – Linkin Park"],
+      movies: ["John Wick", "The Dark Knight", "Mad Max: Fury Road"]
+    },
+    Neutral: {
+      songs: ["Lovely – Billie Eilish", "Memories – Maroon 5", "Stay – Rihanna"],
+      movies: ["Inception", "Interstellar", "The Social Network"]
+    },
+    Fear: {
+      songs: ["Everybody Wants to Rule the World – Lorde", "Demons – Imagine Dragons"],
+      movies: ["A Quiet Place", "IT", "The Conjuring"]
+    },
+    Surprise: {
+      songs: ["Wake Me Up – Avicii", "Believer – Imagine Dragons"],
+      movies: ["Inception", "Get Out", "The Prestige"]
+    },
+    Disgust: {
+      songs: ["Smells Like Teen Spirit – Nirvana", "Boulevard of Broken Dreams – Green Day"],
+      movies: ["Fight Club", "Joker", "Parasite"]
+    }
+  };
+
+  // -------------------- ANALYZE AUDIO --------------------
+  btnAnalyze.onclick = async () => {
+    if (!blob) return alert("Record or upload audio first.");
+
+    showLoading();
+
+    const fd = new FormData();
+    fd.append("file", blob, "audio.webm");
+
+    try {
+      const res = await fetch(API_BASE + "/predict", {
+        method: "POST",
+        body: fd
+      });
+
+      if (!res.ok) {
+        hideLoading();
+        alert("Backend error: " + (await res.text()));
+        return;
+      }
+
+      const data = await res.json();
+
+      // Show emotion
+      // Normalize emotion key (backend gives lowercase)
+let emotion = data.top_emotion;
+emotion = emotion.charAt(0).toUpperCase() + emotion.slice(1).toLowerCase();
+
+      topBox.textContent = emotion.toUpperCase();
+
+      // Probabilities
+      probsBox.innerHTML = "";
+      Object.entries(data.probabilities).forEach(([emotion, prob]) => {
+        const div = document.createElement("div");
+        div.className = "flex justify-between bg-white/5 p-2 rounded-lg";
+        div.innerHTML = `<span>${emotion}</span><span>${(prob * 100).toFixed(1)}%</span>`;
+        probsBox.appendChild(div);
+      });
+
+      // -------------------- SHOW RECOMMENDATIONS --------------------
+      const rec = recommendations[emotion];
+
+      if (rec) {
+        recBox.classList.remove("hidden");
+
+        songList.innerHTML = rec.songs.map(s => `<li>${s}</li>`).join("");
+        movieList.innerHTML = rec.movies.map(m => `<li>${m}</li>`).join("");
+      }
+
+      hideLoading();
+
+    } catch (err) {
+      hideLoading();
+      alert("Cannot reach backend. Is it running?");
+    }
+  };
+
+</script>
+
+</body>
+</html>
